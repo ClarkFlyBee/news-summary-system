@@ -12,7 +12,7 @@ import json
 import os
 # 导入 uvicorn，作为 ASGI 服务器运行 FastAPI 应用
 import uvicorn
-
+from contextlib import asynccontextmanager
 
 # ------------------------------
 # Pydantic 数据模型
@@ -112,8 +112,16 @@ def load_news_data() -> None:
 # FastAPI 应用实例
 # ------------------------------
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # 启动时执行：加载新闻数据
+    load_news_data()
+    yield
+    # 关闭时执行（目前不需要）
+    pass
+
 # 创建 FastAPI 应用实例，设置项目标题为“新闻摘要系统”
-app = FastAPI(title="新闻摘要系统")
+app = FastAPI(title="新闻摘要系统", lifespan=lifespan)
 
 # 配置 CORS 中间件，允许所有来源、所有请求方法和所有请求头
 # 这样鸿蒙 ArkTS 前端才能通过 HTTP 请求访问本后端
@@ -123,16 +131,6 @@ app.add_middleware(
     allow_methods=["*"],      # 允许 GET、POST 等所有 HTTP 方法
     allow_headers=["*"],      # 允许所有自定义请求头
 )
-
-
-# ------------------------------
-# 启动事件
-# ------------------------------
-
-# 应用启动时自动加载新闻数据
-@app.on_event("startup")
-def on_startup():
-    load_news_data()
 
 
 # ------------------------------
