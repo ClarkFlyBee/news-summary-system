@@ -27,6 +27,9 @@ import re
 # 导入 Literal 类型，用于限定请求字段的取值范围
 from typing import Literal
 
+# 导入 Path，用于构建评分数据文件的跨平台路径
+from pathlib import Path
+
 # ------------------------------
 # Pydantic 数据模型
 # ------------------------------
@@ -62,6 +65,19 @@ class SummaryResponse(BaseModel):
     mode: str      # 实际使用的摘要模式
     time_ms: int   # 摘要生成耗时，单位毫秒
 
+# 评分请求模型：用户为某条新闻的摘要效果打分
+class RatingRequest(BaseModel):
+    news_id: str                  # 被评分的新闻 ID
+    category: str                 # 新闻类别
+    mode: Literal["local", "api"] # 摘要模式
+    completeness: float           # 完整性评分，1-5
+    conciseness: float            # 简洁性评分，1-5
+
+# 评分响应模型：返回是否成功及更新后的平均分
+class RatingResponse(BaseModel):
+    success: bool  # 评分是否成功
+    new_avg: dict  # 更新后的平均分与评分次数
+
 # ------------------------------
 # 全局数据存储
 # ------------------------------
@@ -69,6 +85,12 @@ class SummaryResponse(BaseModel):
 # 用于存储加载后的新闻数据，在应用启动时初始化
 news_data: List[NewsItem] = []
 
+# 评分数据库字典，按类别和模式存储平均分与评分次数
+# 结构：{category: {mode: {completeness, conciseness, count}}}
+ratings_db = {}
+
+# 评分数据文件路径，位于 backend/data/ratings.json
+RATINGS_FILE = Path(__file__).parent / "data" / "ratings.json"
 
 # ------------------------------
 # 数据加载函数
@@ -129,6 +151,103 @@ def load_news_data() -> None:
         # 将 Mock 数据保存到全局变量
         news_data = mock_news
         print(f"⚠️ 使用 Mock 数据: {len(news_data)} 篇")
+
+# ------------------------------
+# 评分初始化函数
+# ------------------------------
+
+def init_ratings(categories: list):
+    """
+    初始化评分数据库。
+    若 ratings.json 已存在则直接加载；否则为每个类别生成随机初始评分并保存。
+    参数：
+        categories: 新闻类别列表
+    返回：
+        评分数据库字典
+    """
+    # 如果评分文件已存在，直接读取
+    if RATINGS_FILE.exists():
+        with open(RATINGS_FILE, "r", encoding="utf-8") as f:
+            ratings = json.load(f)
+        print(f"✅ 加载评分数据: {RATINGS_FILE}")
+        return ratings
+
+    # 文件不存在，为每个类别生成随机初始评分
+    ratings = {}
+    for category in categories:
+        ratings[category] = {
+            "local": {
+                "completeness": round(random.uniform(3.5, 4.5), 2),  # 本地摘要完整性初始分
+                "conciseness": round(random.uniform(3.5, 4.5), 2),   # 本地摘要简洁性初始分
+                "count": random.randint(10, 50),                      # 初始评分次数
+            },
+            "api": {
+                "completeness": round(random.uniform(3.5, 4.5), 2),  # AI 摘要完整性初始分
+                "conciseness": round(random.uniform(3.5, 4.5), 2),   # AI 摘要简洁性初始分
+                "count": random.randint(10, 50),                      # 初始评分次数
+            },
+        }
+
+    # 确保 data 目录存在
+    RATINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+
+    # 保存到 JSON 文件
+    with open(RATINGS_FILE, "w", encoding="utf-8") as f:
+        json.dump(ratings, f, ensure_ascii=False, indent=2)
+
+    print(f"⚠️ 初始化评分数据: {RATINGS_FILE}")
+    return ratings
+
+# ------------------------------
+# EWMA 评分更新函数
+# ------------------------------
+
+def update_rating(category: str, mode: str, completeness: float, conciseness: float):
+    """
+    使用 EWMA（指数加权移动平均）更新某类别某模式的评分。
+    公式：new = 0.8 * old + 0.2 * user
+    更新后自动保存到 ratings.json。
+    参数：
+        category: 新闻类别
+        mode: "local" 或 "api"
+        completeness: 用户给出的完整性评分
+        conciseness: 用户给出的简洁性评分
+    返回：
+        更新后的 {completeness, conciseness, count}
+    """
+    global ratings_db
+
+    # 确保类别和模式记录存在
+    category_record = ratings_db.setdefault(category, {})
+    mode_record = category_record.setdefault(mode, {
+        "completeness": 4.0,
+        "conciseness": 4.0,
+        "count": 0,
+    })
+
+    # EWMA 更新完整性和简洁性评分
+    mode_record["completeness"] = round(
+        0.8 * mode_record["completeness"] + 0.2 * completeness, 2
+    )
+    mode_record["conciseness"] = round(
+        0.8 * mode_record["conciseness"] + 0.2 * conciseness, 2
+    )
+    # 评分次数加 1
+    mode_record["count"] += 1
+
+    # 确保 data 目录存在
+    RATINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+
+    # 保存更新后的评分数据到文件
+    with open(RATINGS_FILE, "w", encoding="utf-8") as f:
+        json.dump(ratings_db, f, ensure_ascii=False, indent=2)
+
+    return {
+        "completeness": mode_record["completeness"],
+        "conciseness": mode_record["conciseness"],
+        "total_score": round((mode_record["completeness"] + mode_record["conciseness"]) / 2, 2),
+        "count": mode_record["count"],
+    }
 
 
 # ------------------------------
@@ -223,6 +342,12 @@ def llm_summary(text: str) -> str:
 async def lifespan(app: FastAPI):
     # 启动时执行：加载新闻数据
     load_news_data()
+
+    # 启动时执行：初始化评分数据库
+    global ratings_db
+    categories = list({item.category for item in news_data})
+    ratings_db = init_ratings(categories)
+
     yield
     # 关闭时执行（目前不需要）
     pass
@@ -341,6 +466,59 @@ def get_categories():
     # 返回类别列表，便于前端做筛选菜单
     return {"categories": categories}
 
+# ------------------------------
+# 评分提交接口
+# ------------------------------
+
+# POST /api/rating：接收用户评分并更新 EWMA 平均分
+@app.post("/api/rating", response_model=RatingResponse)
+def submit_rating(request: RatingRequest):
+    """
+    接收用户对某条新闻摘要的评分，使用 EWMA 更新平均分。
+    """
+    new_avg = update_rating(
+        request.category,
+        request.mode,
+        request.completeness,
+        request.conciseness,
+    )
+    return RatingResponse(success=True, new_avg=new_avg)
+
+# ------------------------------
+# 评分统计接口
+# ------------------------------
+
+# GET /api/stats：返回各类别 local/api 的平均分和评分次数
+@app.get("/api/stats")
+def get_stats():
+    """
+    从 ratings_db 动态计算并返回各类别的评分统计。
+    local_score / ai_score 为完整性与简洁性的平均分。
+    """
+    categories = []
+
+    for category, modes in ratings_db.items():
+        local = modes.get("local", {})
+        api = modes.get("api", {})
+
+        # 本地摘要平均分 = (完整性 + 简洁性) / 2
+        local_score = round(
+            (local.get("completeness", 0) + local.get("conciseness", 0)) / 2, 2
+        )
+        # AI 摘要平均分 = (完整性 + 简洁性) / 2
+        ai_score = round(
+            (api.get("completeness", 0) + api.get("conciseness", 0)) / 2, 2
+        )
+
+        categories.append({
+            "name": category,
+            "local_score": local_score,
+            "ai_score": ai_score,
+            "local_count": local.get("count", 0),
+            "ai_count": api.get("count", 0),
+        })
+
+    return {"categories": categories}
 
 # ------------------------------
 # 主入口
