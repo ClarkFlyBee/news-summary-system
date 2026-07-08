@@ -14,6 +14,19 @@ import os
 import uvicorn
 from contextlib import asynccontextmanager
 
+# 导入 time 模块，用于计算摘要生成耗时
+import time
+# 导入 random 模块，用于后续评分系统中的随机初始化（演示功能）
+import random
+# 导入 jieba 中文分词库，用于关键词提取
+import jieba
+# 导入 jieba 关键词分析模块，用于 TextRank 关键词权重计算
+import jieba.analyse
+# 导入 re 模块，用于文本分句和清洗
+import re
+# 导入 Literal 类型，用于限定请求字段的取值范围
+from typing import Literal
+
 # ------------------------------
 # Pydantic 数据模型
 # ------------------------------
@@ -38,6 +51,16 @@ class NewsListResponse(BaseModel):
     total: int                # 符合条件的新闻总数
     news: List[NewsBrief]     # 简要新闻列表，不含正文内容
 
+# 摘要请求模型：前端传入需要摘要的文本和摘要模式
+class SummaryRequest(BaseModel):
+    text: str                      # 待摘要的原始文本
+    mode: Literal["local", "api"]  # 摘要模式：local 本地 TextRank，api 云端 AI
+
+# 摘要响应模型：返回生成的摘要、实际使用模式和耗时
+class SummaryResponse(BaseModel):
+    summary: str   # 生成的摘要内容
+    mode: str      # 实际使用的摘要模式
+    time_ms: int   # 摘要生成耗时，单位毫秒
 
 # ------------------------------
 # 全局数据存储
@@ -109,6 +132,90 @@ def load_news_data() -> None:
 
 
 # ------------------------------
+# TextRank 本地摘要函数
+# ------------------------------
+
+def textrank_summary(text: str, num_sentences: int = 3) -> str:
+    """
+    基于 TextRank 思想实现的中文文本摘要。
+    通过关键词权重、标题关键词加分、长度惩罚等策略对句子打分，
+    选取分数最高的 num_sentences 句，并按原文顺序拼接。
+    参数：
+        text: 待摘要原始文本
+        num_sentences: 返回摘要句子数，默认 3
+    返回：
+        生成的摘要字符串
+    """
+    # 1. 分句：按中文句末标点或换行符切分
+    sentence_pattern = re.compile(r"[。！？\n]+")
+    raw_sentences = sentence_pattern.split(text)
+
+    # 过滤掉长度小于 10 的句子，去除首尾空白
+    sentences = [s.strip() for s in raw_sentences if len(s.strip()) >= 10]
+
+    # 如果有效句子不足，直接返回原文前 80 字
+    if len(sentences) == 0:
+        return text[:80] + "..."
+
+    # 2. 提取全文关键词及其权重
+    keywords = jieba.analyse.extract_tags(text, topK=20, withWeight=True)
+
+    # 3. 从文本前 50 字中提取高频词，作为标题/导语关键词用于加分
+    head_text = text[:50]
+    head_words = set(jieba.cut(head_text))
+    # 过滤掉无意义词（单字、纯数字、标点），保留长度 >= 2 的词
+    head_words = {w for w in head_words if len(w) >= 2 and not re.match(r"^\d+$", w)}
+
+    # 4. 计算每个句子的得分
+    sentence_scores = []
+    for sentence in sentences:
+        score = 0.0
+
+        # 句子包含的关键词权重累加
+        for word, weight in keywords:
+            if word in sentence:
+                score += weight
+
+        # 标题/导语关键词加分：句子包含这些词额外 +0.5
+        for hw in head_words:
+            if hw in sentence:
+                score += 0.5
+
+        # 长度惩罚：句子太短（<20 字）可能信息量不足，权重减半
+        if len(sentence) < 20:
+            score *= 0.5
+
+        sentence_scores.append((sentence, score))
+
+    # 5. 按得分降序排序，取前 num_sentences 句
+    top_sentences = sorted(sentence_scores, key=lambda x: x[1], reverse=True)[:num_sentences]
+
+    # 6. 按原文顺序拼接这些句子
+    top_sentences = sorted(top_sentences, key=lambda x: sentences.index(x[0]))
+
+    # 每句末尾加句号，组合成摘要
+    summary = "。".join([s[0] for s in top_sentences]) + "。"
+    return summary
+
+
+# ------------------------------
+# AI 摘要保底函数
+# ------------------------------
+
+def llm_summary(text: str) -> str:
+    """
+    AI 摘要函数（当前为占位实现）。
+    由于尚未接入 DeepSeek 等国产大模型 API，先返回原文前 80 字 + 提示文本。
+    参数：
+        text: 待摘要原始文本
+    返回：
+        占位摘要文本
+    """
+    # TODO：后续接入 DeepSeek / 文心一言 / 通义千问等国产大模型 API，
+    #       将 text 作为 prompt 请求模型生成摘要，替换下方占位逻辑。
+    return text[:80] + "...（AI摘要模式待接入国产大模型）"
+
+# ------------------------------
 # FastAPI 应用实例
 # ------------------------------
 
@@ -143,6 +250,36 @@ def read_root():
     # 返回 JSON 数据，表示后端运行正常
     return {"message": "新闻摘要系统运行中", "status": "ok"}
 
+# ------------------------------
+# 摘要生成接口
+# ------------------------------
+
+# POST /api/summary：根据模式生成文本摘要
+@app.post("/api/summary", response_model=SummaryResponse)
+def generate_summary(request: SummaryRequest):
+    """
+    接收前端传来的文本和摘要模式，返回生成的摘要。
+    - mode="local"：使用本地 TextRank 算法
+    - mode="api"：使用 AI 摘要（当前为占位实现）
+    """
+    # 记录开始时间
+    start_time = time.time()
+
+    # 根据模式调用不同摘要函数
+    if request.mode == "local":
+        summary_text = textrank_summary(request.text, num_sentences=3)
+    else:
+        summary_text = llm_summary(request.text)
+
+    # 计算耗时并转换为毫秒
+    elapsed_ms = int((time.time() - start_time) * 1000)
+
+    # 返回摘要结果
+    return SummaryResponse(
+        summary=summary_text,
+        mode=request.mode,
+        time_ms=elapsed_ms
+    )
 
 # ------------------------------
 # 新闻相关 API 路由
