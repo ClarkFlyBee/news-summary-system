@@ -1,5 +1,5 @@
 # 导入 FastAPI 框架，用于构建 Web 后端服务
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 # 导入 CORS 中间件，用于允许跨域请求（鸿蒙 APP 与后端域名不同）
 from fastapi.middleware.cors import CORSMiddleware
 # 导入 Pydantic 的 BaseModel，用于定义请求和响应的数据模型
@@ -18,7 +18,7 @@ import uvicorn
 # Pydantic 数据模型
 # ------------------------------
 
-# 单条新闻的数据模型，包含完整字段
+# 单条新闻的完整数据模型，包含所有字段
 class NewsItem(BaseModel):
     id: str           # 新闻唯一标识
     category: str     # 新闻类别，如体育、科技等
@@ -26,10 +26,17 @@ class NewsItem(BaseModel):
     content: str      # 新闻正文内容
 
 
-# 新闻列表响应模型，用于返回多条新闻的概览信息
+# 新闻列表中的简要信息模型，用于减少网络传输，不包含正文 content
+class NewsBrief(BaseModel):
+    id: str           # 新闻唯一标识
+    category: str     # 新闻类别
+    title: str        # 新闻标题
+
+
+# 新闻列表响应模型，返回总数和简要新闻列表
 class NewsListResponse(BaseModel):
     total: int                # 符合条件的新闻总数
-    news: List[NewsItem]      # 新闻列表（批次1 先用完整字段占位，批次2 再做裁剪）
+    news: List[NewsBrief]     # 简要新闻列表，不含正文内容
 
 
 # ------------------------------
@@ -137,3 +144,74 @@ def on_startup():
 def read_root():
     # 返回 JSON 数据，表示后端运行正常
     return {"message": "新闻摘要系统运行中", "status": "ok"}
+
+
+# ------------------------------
+# 新闻相关 API 路由
+# ------------------------------
+
+
+# 获取新闻列表接口，支持按类别筛选和限制返回数量
+@app.get("/api/news", response_model=NewsListResponse)
+def get_news_list(category: str = "", limit: int = 20):
+    """
+    查询新闻列表。
+    - category: 可选，按类别筛选新闻
+    - limit: 可选，限制返回的最大条数，默认 20
+    """
+    # 根据类别参数筛选新闻，若未传类别则返回全部
+    filtered_news = [
+        item for item in news_data
+        if not category or item.category == category
+    ]
+
+    # 只取前 limit 条，避免一次性返回过多数据
+    limited_news = filtered_news[:limit]
+
+    # 将完整新闻对象转换为简要对象，去掉 content 字段，减少传输体积
+    brief_list = [
+        NewsBrief(id=item.id, category=item.category, title=item.title)
+        for item in limited_news
+    ]
+
+    # 返回总数和简要新闻列表
+    return NewsListResponse(total=len(filtered_news), news=brief_list)
+
+
+# 根据新闻 ID 获取单条新闻详情
+@app.get("/api/news/{news_id}", response_model=NewsItem)
+def get_news_detail(news_id: str):
+    """
+    根据新闻 ID 查询单条新闻的完整信息，包括正文 content。
+    若找不到对应新闻，返回 404 错误。
+    """
+    # 在全局新闻数据中查找匹配 ID 的新闻
+    for item in news_data:
+        if item.id == news_id:
+            # 找到后返回完整新闻对象
+            return item
+
+    # 未找到对应新闻，抛出 404 异常
+    raise HTTPException(status_code=404, detail="新闻不存在")
+
+
+# 获取所有新闻类别列表
+@app.get("/api/categories")
+def get_categories():
+    """
+    从所有新闻数据中提取类别字段，去重后返回类别列表。
+    """
+    # 使用集合去重，再转换为列表
+    categories = list({item.category for item in news_data})
+    # 返回类别列表，便于前端做筛选菜单
+    return {"categories": categories}
+
+
+# ------------------------------
+# 主入口
+# ------------------------------
+
+# 当直接运行本文件时，使用 uvicorn 启动服务
+# host="0.0.0.0" 表示监听所有网络接口，保证同 WiFi 下的手机可以访问
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8000)
