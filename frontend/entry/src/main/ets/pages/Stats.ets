@@ -78,7 +78,7 @@ export struct Stats {
           }
           .width('100%')
           .height('100%')
-          .padding({ left: 16, right: 16 })
+          .padding({ left: 16, right: 16, bottom: 80 }) // List 底部加 padding，防止被 Tab 栏挡住
           .divider({ strokeWidth: 1, color: '#F0F0F0' })
         }
         .onRefreshing(() => {
@@ -122,28 +122,32 @@ export struct Stats {
   @Builder
   ScoreRow(label: string, score: number, count: number, color: string) {
     Row() {
+      // 左侧标签+分数，固定宽度
       Text(`${label}：${score.toFixed(2)}`)
         .fontSize(16)
         .fontColor(color)
-        .width(100)
+        .width(90)
+        .textAlign(TextAlign.Start)
 
-      // 模拟柱状图，宽度按 score/5 * 200vp 计算
-      Row()
-        .width((score / 5) * 200)
-        .height(16)
-        .backgroundColor(color)
-        .borderRadius(8)
-        .margin({ left: 8 })
+      // 右侧柱状图 + 评价人数
+      Column() {
+        Row()
+          .width((score / 5) * 200)
+          .height(16)
+          .backgroundColor(color)
+          .borderRadius(8)
 
-      Blank()
-        .layoutWeight(1)
-
-      Text(`基于 ${count} 人评价`)
-        .fontSize(14)
-        .fontColor('#999999')
+        Text(`基于 ${count} 人评价`)
+          .fontSize(12)
+          .fontColor('#999999')
+          .margin({ top: 4 })
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      .margin({ left: 12 })
     }
     .width('100%')
-    .height(32)
-    .alignItems(VerticalAlign.Center)
+    .height(48)
+    .margin({ bottom: 12 })
   }
 }
