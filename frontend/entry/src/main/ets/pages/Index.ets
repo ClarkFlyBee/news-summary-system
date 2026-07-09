@@ -1,23 +1,181 @@
+// 首页：新闻列表 + 底部 Tab 框架
+
+import router from '@ohos.router';
+import { getNewsList, getCategories } from '../service/HttpService';
+import { NewsItem } from '../model/NewsModel';
+import { Settings } from './Settings';
+
 @Entry
 @Component
 struct Index {
-  @State message: string = 'Hello World';
+  @State newsList: NewsItem[] = [];
+  @State isLoading: boolean = false;
+  @State selectedCategory: string = '全部';
+  @State categoryList: string[] = ['全部']; // 默认至少有一个"全部"选项
+
+  aboutToAppear() {
+    // 初始化全局状态默认值
+    AppStorage.setOrCreate<string>('default_summary_mode', 'local');
+    AppStorage.setOrCreate<boolean>('large_font_mode', false);
+
+    // 加载分类和新闻
+    this.loadCategories();
+    this.loadNews();
+  }
+
+  // 从后端获取分类列表
+  async loadCategories() {
+    try {
+      const categories = await getCategories();
+      this.categoryList = ['全部', ...categories];
+    } catch (error) {
+      console.error('获取类别失败', error.message);
+    }
+  }
+
+  // 根据当前分类加载新闻
+  async loadNews() {
+    this.isLoading = true;
+    try {
+      const category = this.selectedCategory === '全部' ? undefined : this.selectedCategory;
+      this.newsList = await getNewsList(category, 20);
+    } catch (error) {
+      console.error('获取新闻失败', error.message);
+      this.newsList = [];
+    } finally {
+      this.isLoading = false;
+    }
+  }
 
   build() {
-    RelativeContainer() {
-      Text(this.message)
-        .id('HelloWorld')
-        .fontSize($r('app.float.page_text_font_size'))
-        .fontWeight(FontWeight.Bold)
-        .alignRules({
-          center: { anchor: '__container__', align: VerticalAlign.Center },
-          middle: { anchor: '__container__', align: HorizontalAlign.Center }
-        })
-        .onClick(() => {
-          this.message = 'Welcome';
-        })
+    Tabs({ barPosition: BarPosition.End }) {
+      TabContent() {
+        this.HomeTab()
+      }
+      .tabBar(this.TabBuilder('首页'))
+
+      TabContent() {
+        // 统计页占位，批次 4 替换为 Stats 组件
+        Text('统计页面')
+          .fontSize(20)
+          .fontColor('#999999')
+      }
+      .tabBar(this.TabBuilder('统计'))
+
+      TabContent() {
+        Settings()
+      }
+      .tabBar(this.TabBuilder('设置'))
     }
-    .height('100%')
+    .vertical(false)
+    .barMode(BarMode.Fixed)
+    .backgroundColor('#F5F5F5')
+  }
+
+  // Tab 栏 Builder
+  @Builder
+  TabBuilder(title: string) {
+    Column() {
+      Text(title)
+        .fontSize(14)
+        .fontColor('#666666')
+    }
     .width('100%')
+    .height(56)
+    .justifyContent(FlexAlign.Center)
+  }
+
+  // 首页内容 Builder
+  @Builder
+  HomeTab() {
+    Column() {
+      // 顶部标题栏
+      Text('新闻摘要助手')
+        .fontSize(24)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#333333')
+        .height(56)
+        .width('100%')
+        .textAlign(TextAlign.Center)
+
+      // 分类横向滚动栏
+      Scroll() {
+        Row() {
+          ForEach(this.categoryList, (category: string, index: number) => {
+            Text(category)
+              .fontSize(16)
+              .fontColor(this.selectedCategory === category ? '#FFFFFF' : '#1890FF')
+              .backgroundColor(this.selectedCategory === category ? '#1890FF' : '#E6F7FF')
+              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+              .borderRadius(16)
+              .margin({ right: 8 })
+              .onClick(() => {
+                this.selectedCategory = category;
+                this.loadNews();
+              })
+          }, (category: string, index: number) => category)
+        }
+        .padding(16)
+      }
+      .scrollable(ScrollDirection.Horizontal)
+      .height(60)
+
+      // 新闻列表 / 加载 / 空状态
+      if (this.isLoading) {
+        Text('加载中...')
+          .fontSize(18)
+          .fontColor('#999999')
+          .layoutWeight(1)
+          .width('100%')
+          .textAlign(TextAlign.Center)
+      } else if (this.newsList.length === 0) {
+        Text('暂无新闻')
+          .fontSize(18)
+          .fontColor('#999999')
+          .layoutWeight(1)
+          .width('100%')
+          .textAlign(TextAlign.Center)
+      } else {
+        List() {
+          ForEach(this.newsList, (item: NewsItem, index: number) => {
+            ListItem() {
+              Column() {
+                Text(item.title)
+                  .fontSize(20)
+                  .fontColor('#333333')
+                  .maxLines(2)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .width('100%')
+
+                Text(item.category)
+                  .fontSize(14)
+                  .fontColor('#FFFFFF')
+                  .backgroundColor('#1890FF')
+                  .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+                  .borderRadius(8)
+                  .margin({ top: 8 })
+              }
+              .alignItems(HorizontalAlign.Start)
+              .width('100%')
+              .padding(16)
+              .backgroundColor('#FFFFFF')
+              .borderRadius(12)
+            }
+            .onClick(() => {
+              // 点击新闻项跳转到详情页，携带 newsId 参数
+              router.pushUrl({
+                url: 'pages/NewsDetail',
+                params: { newsId: item.id }
+              });
+            })
+          }, (item: NewsItem, index: number) => item.id)
+        }
+        .padding({ left: 16, right: 16 })
+        .layoutWeight(1)
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor('#F5F5F5')
   }
 }
