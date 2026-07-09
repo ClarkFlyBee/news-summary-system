@@ -3,11 +3,82 @@
 import { getStats } from '../service/HttpService';
 import { CategoryStats, StatsData } from '../model/NewsModel';
 
+// 单模式评分行：标签 + 分数 + 柱状图 + 评价人数
+// @Builder 的参数按值传递，内部 UI 不会随父状态重新渲染。
+// Stats 里的 CategoryStatItem 和 ScoreRow 之前是 @Builder，分数/人数传进去是值快照，数据变了但卡片没重绘。
+// 导致刷新没有重现渲染数据
+// 应该把它们也改成 @Component + @Prop。
+@Component
+struct ScoreRow {
+  @Prop label: string;
+  @Prop score: number;
+  @Prop count: number;
+  @Prop color: string;
+
+  build() {
+    Row() {
+      Text(`${this.label}：${this.score.toFixed(2)}`)
+        .fontSize(16)
+        .fontColor(this.color)
+        .width(90)
+        .textAlign(TextAlign.Start)
+
+      Column() {
+        Row()
+          .width((this.score / 5) * 200)
+          .height(16)
+          .backgroundColor(this.color)
+          .borderRadius(8)
+
+        Text(`基于 ${this.count} 人评价`)
+          .fontSize(12)
+          .fontColor('#999999')
+          .margin({ top: 4 })
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      .margin({ left: 12 })
+    }
+    .width('100%')
+    .height(48)
+    .margin({ bottom: 12 })
+  }
+}
+
+// 单个类别统计卡片
+@Component
+struct CategoryStatItem {
+  @Prop item: CategoryStats;
+
+  build() {
+    Column() {
+      Text(this.item.name)
+        .fontSize(18)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#333333')
+        .width('100%')
+        .margin({ bottom: 12 })
+
+      ScoreRow({ label: '本地', score: this.item.local_score, count: this.item.local_count, color: '#1890FF' })
+      ScoreRow({ label: 'AI', score: this.item.ai_score, count: this.item.ai_count, color: '#52C41A' })
+    }
+    .width('100%')
+    .padding(16)
+    .backgroundColor('#FFFFFF')
+    .borderRadius(12)
+    .margin({ top: 12, bottom: 12 })
+    .alignItems(HorizontalAlign.Start)
+  }
+}
+
 @Component
 export struct Stats {
+
+  // 新增 @Prop 触发器
+  @Prop @Watch('onRefreshTriggerChange') refreshTrigger: number = 0;
   @State statsData: StatsData | null = null;
   @State isLoading: boolean = false;
-
+  @State dataVersion: number = 0; // 数据版本号，强制 ForEach 重建
   // 全局大字体模式
   @StorageProp('large_font_mode') largeFont: boolean = false;
 
@@ -16,11 +87,21 @@ export struct Stats {
     this.loadStats();
   }
 
+  // 触发刷新
+  onRefreshTriggerChange() {
+    this.loadStats();
+  }
+
   // 加载统计数据
   async loadStats() {
+    if (this.isLoading) {
+      return; // 防止重复触发
+    }
+
     this.isLoading = true;
     try {
       this.statsData = await getStats();
+      this.dataVersion++; // 数据版本号递增
     } catch (error) {
       console.error('获取统计失败', error.message);
       this.statsData = null;
@@ -28,6 +109,23 @@ export struct Stats {
       this.isLoading = false;
     }
   }
+
+  // debug 版本
+  // async loadStats() {
+  //   this.isLoading = true;
+  //   const rawData = await getStats();
+  //
+  //   // 验证 1：getStats() 返回的数据是否真的变了？
+  //   console.log('原始数据:', JSON.stringify(rawData));
+  //
+  //   // 验证 2：赋值前后 statsData 的引用是否变化？
+  //   console.log('旧引用:', this.statsData);
+  //   this.statsData = rawData ? JSON.parse(JSON.stringify(rawData)) as StatsData : null;
+  //   console.log('新引用:', this.statsData);
+  //   console.log('引用相同?', this.statsData === rawData);
+  //
+  //   this.isLoading = false;
+  // }
 
   // 根据大字体模式返回标题字号
   getTitleFontSize(): number {
@@ -68,13 +166,15 @@ export struct Stats {
           .textAlign(TextAlign.Center)
       } else {
         // 用 Refresh 组件包裹 List，实现下拉刷新
+        // 之前 ForEach 的 key 没有变化，框架复用了旧组件，导致一直不会刷新页面数据
+        // 现在用版本号强制重建
         Refresh({ refreshing: this.isLoading }) {
           List() {
             ForEach(this.statsData.categories, (item: CategoryStats) => {
               ListItem() {
-                this.CategoryStatItem(item)
+                CategoryStatItem({ item: item })
               }
-            }, (item: CategoryStats) => item.name)
+            }, (item: CategoryStats) => item.name + '_v' + this.dataVersion)
           }
           .width('100%')
           .height('100%')
@@ -90,64 +190,5 @@ export struct Stats {
     .width('100%')
     .height('100%')
     .backgroundColor('#F5F5F5')
-  }
-
-  // 单个类别统计卡片
-  @Builder
-  CategoryStatItem(item: CategoryStats) {
-    Column() {
-      // 类别名称
-      Text(item.name)
-        .fontSize(18)
-        .fontWeight(FontWeight.Bold)
-        .fontColor('#333333')
-        .width('100%')
-        .margin({ bottom: 12 })
-
-      // 本地模式评分
-      this.ScoreRow('本地', item.local_score, item.local_count, '#1890FF')
-
-      // AI 模式评分
-      this.ScoreRow('AI', item.ai_score, item.ai_count, '#52C41A')
-    }
-    .width('100%')
-    .padding(16)
-    .backgroundColor('#FFFFFF')
-    .borderRadius(12)
-    .margin({ top: 12, bottom: 12 })
-    .alignItems(HorizontalAlign.Start)
-  }
-
-  // 单模式评分行：标签 + 分数 + 柱状图 + 评价人数
-  @Builder
-  ScoreRow(label: string, score: number, count: number, color: string) {
-    Row() {
-      // 左侧标签+分数，固定宽度
-      Text(`${label}：${score.toFixed(2)}`)
-        .fontSize(16)
-        .fontColor(color)
-        .width(90)
-        .textAlign(TextAlign.Start)
-
-      // 右侧柱状图 + 评价人数
-      Column() {
-        Row()
-          .width((score / 5) * 200)
-          .height(16)
-          .backgroundColor(color)
-          .borderRadius(8)
-
-        Text(`基于 ${count} 人评价`)
-          .fontSize(12)
-          .fontColor('#999999')
-          .margin({ top: 4 })
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      .margin({ left: 12 })
-    }
-    .width('100%')
-    .height(48)
-    .margin({ bottom: 12 })
   }
 }

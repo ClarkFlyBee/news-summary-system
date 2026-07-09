@@ -14,6 +14,17 @@ struct Index {
   @State selectedCategory: string = '全部';
   @State categoryList: string[] = ['全部']; // 默认至少有一个"全部"选项
 
+  // 在 Index 中监听 Tab 切换，通过一个触发器让 Stats 重新加载
+  @State currentTabIndex: number = 0;
+  @State stateRefreshTrigger: number = 0;
+  onPageShow(){
+    // 如果在统计 Tab，刷新数据
+    if (this.currentTabIndex === 1) {
+      console.log('Trigger = ' + this.stateRefreshTrigger + '!!!!!!!!!!!!!!!!!!!!!!!!!!!!');
+      this.stateRefreshTrigger++;
+    }
+  }
+
   aboutToAppear() {
     // 初始化全局状态默认值
     AppStorage.setOrCreate<string>('default_summary_mode', 'local');
@@ -61,14 +72,14 @@ struct Index {
   }
 
   build() {
-    Tabs({ barPosition: BarPosition.End }) {
+    Tabs({ barPosition: BarPosition.End, index: this.currentTabIndex}) {
       TabContent() {
         this.HomeTab()
       }
       .tabBar(this.TabBuilder('首页'))
 
       TabContent() {
-        Stats()
+        Stats({refreshTrigger: this.stateRefreshTrigger})
       }
       .tabBar(this.TabBuilder('统计'))
 
@@ -80,6 +91,14 @@ struct Index {
     .vertical(false)
     .barMode(BarMode.Fixed)
     .backgroundColor('#F5F5F5')
+    .onChange((index: number) => {
+      this.currentTabIndex = index;
+      // 切换到统计 Tab 时刷新
+      if (index === 1){
+        console.log('Trigger = ' + this.stateRefreshTrigger + '!!!!!!!!!!!!!!!!!!!!!!!!!!!!');
+        this.stateRefreshTrigger++;
+      }
+    })
   }
 
   // Tab 栏 Builder
