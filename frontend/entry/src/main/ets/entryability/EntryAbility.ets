@@ -6,6 +6,11 @@ const DOMAIN = 0x0000;
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+
+    // 全局状态在页面组件构造前初始化
+    AppStorage.setOrCreate<string>('default_summary_mode', 'local');
+    AppStorage.setOrCreate<boolean>('large_font_mode', false);
+
     try {
       this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
     } catch (err) {

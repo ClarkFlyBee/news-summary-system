@@ -6,17 +6,23 @@ export struct Settings {
   @StorageLink('default_summary_mode') defaultMode: string = 'local';
   @StorageLink('large_font_mode') largeFont: boolean = false;
 
+  getTitleFontSize(): number {
+    return this.largeFont ? 24 : 20;
+  }
+
+  getBodyFontSize(): number {
+    return this.largeFont ? 20 : 16;
+  }
+
   aboutToAppear() {
-    // 确保 AppStorage 中已存在这两个键，避免首次使用时状态丢失
-    AppStorage.setOrCreate<string>('default_summary_mode', 'local');
-    AppStorage.setOrCreate<boolean>('large_font_mode', false);
+    // EntryAbility 已初始化全局状态
   }
 
   build() {
     Column() {
       // 页面标题
       Text('设置')
-        .fontSize(24)
+        .fontSize(this.getTitleFontSize())
         .fontWeight(FontWeight.Bold)
         .fontColor('#333333')
         .height(56)
@@ -26,7 +32,7 @@ export struct Settings {
       // 默认摘要模式选择卡片
       Column() {
         Text('默认摘要模式')
-          .fontSize(18)
+          .fontSize(this.getBodyFontSize())
           .fontColor('#333333')
           .width('100%')
           .margin({ bottom: 16})
@@ -45,7 +51,7 @@ export struct Settings {
               })
 
             Text('快速摘要（本地）')
-              .fontSize(18)
+              .fontSize(this.getBodyFontSize())
               .fontColor('#333333')
               .margin({ left: 8 })
           }
@@ -65,7 +71,7 @@ export struct Settings {
               })
 
             Text('智能摘要（AI）')
-              .fontSize(18)
+              .fontSize(this.getBodyFontSize())
               .fontColor('#333333')
               .margin({ left: 8 })
           }
@@ -85,7 +91,7 @@ export struct Settings {
       // 大字体模式开关卡片
       Row() {
         Text('大字体模式')
-          .fontSize(18)
+          .fontSize(this.getBodyFontSize())
           .fontColor('#333333')
           .layoutWeight(1)
 

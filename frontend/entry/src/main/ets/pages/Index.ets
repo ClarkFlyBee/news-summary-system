@@ -14,6 +14,21 @@ struct Index {
   @State selectedCategory: string = '全部';
   @State categoryList: string[] = ['全部']; // 默认至少有一个"全部"选项
 
+  // 全局大字体模式
+  @StorageProp('large_font_mode') largeFont: boolean = false;
+  // 动态字号方法
+  getTitleFontSize(): number {
+    return this.largeFont ? 24 : 20;
+  }
+
+  getBodyFontSize(): number {
+    return this.largeFont ? 20 : 16;
+  }
+
+  getSmallFontSize(): number {
+    return this.largeFont ? 18 : 14;
+  }
+
   // 在 Index 中监听 Tab 切换，通过一个触发器让 Stats 重新加载
   @State currentTabIndex: number = 0;
   @State stateRefreshTrigger: number = 0;
@@ -26,9 +41,7 @@ struct Index {
   }
 
   aboutToAppear() {
-    // 初始化全局状态默认值
-    AppStorage.setOrCreate<string>('default_summary_mode', 'local');
-    AppStorage.setOrCreate<boolean>('large_font_mode', false);
+    // 初始化全局状态默认值（移到 EntryAbility.ets 中）
 
     // 加载分类和新闻
     this.loadCategories();
@@ -106,7 +119,7 @@ struct Index {
   TabBuilder(title: string) {
     Column() {
       Text(title)
-        .fontSize(14)
+        .fontSize(this.getSmallFontSize())
         .fontColor('#666666')
     }
     .width('100%')
@@ -120,7 +133,7 @@ struct Index {
     Column() {
       // 顶部标题栏
       Text('新闻摘要助手')
-        .fontSize(24)
+        .fontSize(this.getTitleFontSize())
         .fontWeight(FontWeight.Bold)
         .fontColor('#333333')
         .height(56)
@@ -132,7 +145,7 @@ struct Index {
         Row() {
           ForEach(this.categoryList, (category: string) => {
             Text(category)
-              .fontSize(16)
+              .fontSize(this.getBodyFontSize())
               .fontColor(this.selectedCategory === category ? '#FFFFFF' : '#1890FF')
               .backgroundColor(this.selectedCategory === category ? '#1890FF' : '#E6F7FF')
               .padding({ left: 12, right: 12, top: 6, bottom: 6 })
@@ -152,14 +165,14 @@ struct Index {
       // 新闻列表 / 加载 / 空状态
       if (this.isLoading) {
         Text('加载中...')
-          .fontSize(18)
+          .fontSize(this.getBodyFontSize())
           .fontColor('#999999')
           .layoutWeight(1)
           .width('100%')
           .textAlign(TextAlign.Center)
       } else if (this.newsList.length === 0) {
         Text('暂无新闻')
-          .fontSize(18)
+          .fontSize(this.getBodyFontSize())
           .fontColor('#999999')
           .layoutWeight(1)
           .width('100%')
@@ -170,14 +183,14 @@ struct Index {
             ListItem() {
               Column() {
                 Text(item.title)
-                  .fontSize(20)
+                  .fontSize(this.getTitleFontSize())
                   .fontColor('#333333')
                   .maxLines(2)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .width('100%')
 
                 Text(item.category)
-                  .fontSize(14)
+                  .fontSize(this.getSmallFontSize())
                   .fontColor('#FFFFFF')
                   .backgroundColor('#1890FF')
                   .padding({ left: 8, right: 8, top: 4, bottom: 4 })

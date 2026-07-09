@@ -72,9 +72,6 @@ struct NewsDetail {
     const params = router.getParams() as NewsDetailParams;
     this.newsId = params && params.newsId ? params.newsId as string : '';
 
-    // 确保全局键存在
-    AppStorage.setOrCreate<boolean>('large_font_mode', false);
-
     // 默认使用全局设置的摘要模式
     const defaultMode = AppStorage.get<string>('default_summary_mode') || 'local';
     this.currentMode = defaultMode as 'local' | 'api';

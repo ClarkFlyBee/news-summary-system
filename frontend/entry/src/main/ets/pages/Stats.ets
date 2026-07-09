@@ -83,7 +83,6 @@ export struct Stats {
   @StorageProp('large_font_mode') largeFont: boolean = false;
 
   aboutToAppear() {
-    AppStorage.setOrCreate<boolean>('large_font_mode', false);
     this.loadStats();
   }
 
