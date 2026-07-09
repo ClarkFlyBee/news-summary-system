@@ -2,7 +2,7 @@
 
 ## 项目简介
 
-本项目是一个前后端分离的鸿蒙移动应用，面向新闻阅读与摘要生成场景。用户可在移动端浏览不同类别的新闻，选择“本地摘要（TextRank）”或“AI 摘要（预留接口）”模式生成摘要，并对摘要的完整性与简洁性进行五星评分；评分数据经后端聚合后，在统计页以柱状图形式可视化展示。项目同时支持大字体无障碍模式与全局默认摘要模式设置。
+本项目是一个前后端分离的鸿蒙移动应用，面向新闻阅读与摘要生成场景。用户可在移动端浏览不同类别的新闻，选择“本地摘要（TextRank）”或“AI 摘要（DeepSeek 大模型）”模式生成摘要，并对摘要的完整性与简洁性进行五星评分；评分数据经后端聚合后，在统计页以柱状图形式可视化展示。项目同时支持大字体无障碍模式与全局默认摘要模式设置。
 
 前端核心功能：
 
@@ -32,6 +32,9 @@
 - Pydantic（数据校验）
 - jieba（中文分词与关键词提取）
 - python-multipart（表单解析）
+- OpenAI SDK（调用 DeepSeek 兼容接口）
+- python-dotenv（环境变量管理）
+- DeepSeek API（国产大模型，生成 AI 摘要）
 
 ## 项目结构
 
@@ -43,7 +46,9 @@ news-summary-system/
 │   │   └── ratings.json              # 评分持久化文件（EWMA 平均分 / 次数）
 │   ├── main.py                       # FastAPI 入口：路由 / 数据加载 / 摘要 / 评分 / 统计
 │   ├── preprocess_thucnews.py        # THUCNews 数据集预处理脚本
-│   └── requirements.txt              # Python 依赖列表
+│   ├── requirements.txt              # Python 依赖列表
+│   ├── .env.example                  # 后端环境变量模板（API Key 等）
+│   └── .env                          # 本地环境变量（不上传 Git）
 ├── frontend/                         # 鸿蒙 ArkTS 前端
 │   ├── AppScope/                     # 应用级配置与资源
 │   ├── entry/                        # 主模块
@@ -84,6 +89,7 @@ news-summary-system/
 - Python 3.11+
 - pip / venv（项目已内置 `backend/venv/`）
 - 依赖文件：`backend/requirements.txt`
+- DeepSeek API Key（用于 AI 摘要模式，可选；未配置时自动降级）
 
 ## 快速启动
 
@@ -108,6 +114,24 @@ source venv/bin/activate
 
 pip install -r requirements.txt
 ```
+
+配置环境变量（AI 摘要需要）：
+
+```bash
+# 复制模板
+cp .env.example .env
+# 编辑 .env，填入你的 DeepSeek API Key
+```
+
+`.env` 文件示例：
+
+```bash
+LLM_API_KEY=sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+LLM_BASE_URL=https://api.deepseek.com
+LLM_MODEL=deepseek-chat
+```
+
+> 若未配置 `LLM_API_KEY`，AI 摘要模式会自动降级为原文前 80 字节选，不会影响本地摘要和其他接口。
 
 启动 FastAPI 服务：
 
@@ -153,7 +177,7 @@ export const BASE_URL: string = 'http://192.168.1.100:8000';
 | 首页（新闻列表） | `pages/Index` | `GET /api/news` | 展示新闻列表，支持类别筛选 |
 | 类别筛选 | `pages/Index` | `GET /api/categories` | 获取所有新闻类别 |
 | 新闻详情 | `pages/NewsDetail` | `GET /api/news/{news_id}` | 查看正文、生成摘要、提交评分 |
-| 摘要生成 | `pages/NewsDetail` | `POST /api/summary` | 本地 TextRank 或 AI 占位摘要 |
+| 摘要生成 | `pages/NewsDetail` | `POST /api/summary` | 本地 TextRank 或 DeepSeek AI 摘要 |
 | 评分提交 | `pages/NewsDetail` | `POST /api/rating` | 提交完整性与简洁性评分 |
 | 统计页 | `pages/Stats` | `GET /api/stats` | 展示各类别本地 / AI 平均分柱状图 |
 | 设置页 | `pages/Settings` | 无 | 设置默认摘要模式与大字体模式 |
@@ -170,9 +194,11 @@ export const BASE_URL: string = 'http://192.168.1.100:8000';
 
 - `Stats.ets` 使用 `@Prop refreshTrigger` 触发重新加载。`Index.ets` 在切换到统计 Tab 时会递增 `stateRefreshTrigger`。若仍遇到列表未刷新，请检查 `ForEach` 的 key 是否发生变化；当前代码已使用 `dataVersion` 版本号强制重建列表项。
 
-### 3. AI 摘要返回占位文本
+### 3. AI 摘要返回降级文本 / 调用失败
 
-- 当前 `main.py` 中的 `llm_summary()` 为占位实现，返回原文前 80 字 + 提示文本。后续需接入 DeepSeek / 文心一言 / 通义千问等国产大模型 API。
+- 检查 `backend/.env` 中是否正确配置了 `LLM_API_KEY`。若未配置，AI 模式会降级为原文节选，这是预期行为。
+- 检查网络是否能访问 `https://api.deepseek.com`。
+- 查看后端日志，若出现超时（15 秒）或 API 错误，会打印 `logger.warning` 并自动降级。
 
 ### 4. 模拟器运行内存不足
 
