@@ -4,6 +4,7 @@ import router from '@ohos.router';
 import { getNewsList, getCategories } from '../service/HttpService';
 import { NewsItem } from '../model/NewsModel';
 import { Settings } from './Settings';
+import { Stats } from "./Stats";
 
 @Entry
 @Component
@@ -47,6 +48,18 @@ struct Index {
     }
   }
 
+  // 跳转到新闻详情页
+  async navigateToDetail(newsId: string) {
+    try {
+      await router.pushUrl({
+        url: 'pages/NewsDetail',
+        params: { newsId: newsId }
+      });
+    } catch (err) {
+      console.error('页面跳转失败', err.message);
+    }
+  }
+
   build() {
     Tabs({ barPosition: BarPosition.End }) {
       TabContent() {
@@ -55,10 +68,7 @@ struct Index {
       .tabBar(this.TabBuilder('首页'))
 
       TabContent() {
-        // 统计页占位，批次 4 替换为 Stats 组件
-        Text('统计页面')
-          .fontSize(20)
-          .fontColor('#999999')
+        Stats()
       }
       .tabBar(this.TabBuilder('统计'))
 
@@ -101,7 +111,7 @@ struct Index {
       // 分类横向滚动栏
       Scroll() {
         Row() {
-          ForEach(this.categoryList, (category: string, index: number) => {
+          ForEach(this.categoryList, (category: string) => {
             Text(category)
               .fontSize(16)
               .fontColor(this.selectedCategory === category ? '#FFFFFF' : '#1890FF')
@@ -113,7 +123,7 @@ struct Index {
                 this.selectedCategory = category;
                 this.loadNews();
               })
-          }, (category: string, index: number) => category)
+          }, (category: string) => category)
         }
         .padding(16)
       }
@@ -137,7 +147,7 @@ struct Index {
           .textAlign(TextAlign.Center)
       } else {
         List() {
-          ForEach(this.newsList, (item: NewsItem, index: number) => {
+          ForEach(this.newsList, (item: NewsItem) => {
             ListItem() {
               Column() {
                 Text(item.title)
@@ -163,13 +173,12 @@ struct Index {
             }
             .onClick(() => {
               // 点击新闻项跳转到详情页，携带 newsId 参数
-              router.pushUrl({
-                url: 'pages/NewsDetail',
-                params: { newsId: item.id }
-              });
+              this.navigateToDetail(item.id);
             })
-          }, (item: NewsItem, index: number) => item.id)
+          }, (item: NewsItem) => item.id)
         }
+        .width('100%')
+        .height('100%')
         .padding({ left: 16, right: 16 })
         .layoutWeight(1)
       }
