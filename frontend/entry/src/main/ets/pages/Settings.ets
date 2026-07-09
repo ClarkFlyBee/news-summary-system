@@ -31,7 +31,7 @@ export struct Settings {
           .width('100%')
           .margin({ bottom: 16})
 
-        Row() {
+        Column() {
           // 本地模式选项
           Row() {
             Radio({ value: 'local', group: 'summaryMode' })
@@ -49,7 +49,8 @@ export struct Settings {
               .fontColor('#333333')
               .margin({ left: 8 })
           }
-          .layoutWeight(1)
+          .width('100%')
+          .height(48)
 
           // AI 模式选项
           Row() {
@@ -68,10 +69,11 @@ export struct Settings {
               .fontColor('#333333')
               .margin({ left: 8 })
           }
-          .layoutWeight(1)
+          .width('100%')
+          .height(48)
         }
         .width('100%')
-        .justifyContent(FlexAlign.SpaceBetween)
+        .alignItems(HorizontalAlign.Start)
       }
       .width('100%')
       .padding(16)
