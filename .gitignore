@@ -12,3 +12,6 @@ backend/data/*.json
 # 评分数据，本地演示用，无需上传
 backend/data/ratings.json
 backend/venv/
+
+# 本地开发配置（IP地址等，不同环境不同）
+frontend/entry/src/main/ets/service/AppConfig.ets

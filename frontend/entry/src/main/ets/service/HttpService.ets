@@ -11,9 +11,8 @@ import {
   CategoriesResponse,
   SummaryRequest
 } from '../model/NewsModel';
-
-// 后端地址占位符，联调时替换为实际 IP
-const BASE_URL: string = 'http://10.150.131.235:8000';
+// 后端地址占位符，联调时，到 AppConfig.ets 中替换为实际 IP
+import {BASE_URL} from './AppConfig'
 
 // 封装 GET 请求
 async function httpGet<T>(url: string): Promise<T> {
