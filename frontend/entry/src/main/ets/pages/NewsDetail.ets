@@ -11,6 +11,40 @@ interface NewsDetailParams {
   newsId: string;
 }
 
+// @Builder 的参数按值传递，内部 UI 不会随父组件 @State 刷新
+// 评分星星要响应式变化，可以抽成独立的 @Component
+@Component
+struct StarRating {
+  // @Link 让子组件的 score 和父组件的 @State 双向同步
+  @Link score: number;
+  label: string = '';
+
+  build() {
+    Row() {
+      Text(this.label)
+        .fontSize(16)
+        .fontColor('#333333')
+        .width(60)
+
+      Row() {
+        ForEach([1, 2, 3, 4, 5], (star: number) => {
+          Text('★')
+            .fontSize(28)
+            .fontColor(star <= this.score ? '#FAAD14' : '#E0E0E0')
+            .margin({ right: 8 })
+            .onClick(() => {
+              this.score = star;
+            })
+        }, (star: number) => star.toString())
+      }
+      .layoutWeight(1)
+    }
+    .width('100%')
+    .height(48)
+    .margin({ bottom: 8 })
+  }
+}
+
 @Entry
 @Component
 struct NewsDetail {
@@ -132,7 +166,16 @@ struct NewsDetail {
     const completeness = this.ratingResult ? this.ratingResult.completeness.toFixed(1) : '0.0';
     const conciseness = this.ratingResult ? this.ratingResult.conciseness.toFixed(1) : '0.0';
     const count = this.ratingResult ? this.ratingResult.count : 0;
-    return `感谢评分！当前分数：完整性 ${completeness}, 简洁性 ${conciseness}（基于 ${count} 人评价）`;
+    return `感谢评分！\n当前分数：完整性 ${completeness}, 简洁性 ${conciseness}\n（基于 ${count} 人评价）`;
+  }
+
+  // 设置分数
+  setScore(scoreType: 'completeness' | 'conciseness', value: number) {
+    if (scoreType === 'completeness') {
+      this.completenessScore = value;
+    } else {
+      this.concisenessScore = value;
+    }
   }
 
   build() {
@@ -175,13 +218,6 @@ struct NewsDetail {
               .borderRadius(8)
               .margin({ bottom: 16 })
 
-            // 正文
-            Text(this.newsItem.content || '')
-              .fontSize(this.getContentFontSize())
-              .fontColor('#333333')
-              .lineHeight(this.getContentFontSize() * 1.6)
-              .width('100%')
-
             // 摘要生成区域
             this.SummarySection()
 
@@ -189,6 +225,14 @@ struct NewsDetail {
             if (this.summaryResult) {
               this.RatingSection()
             }
+
+            // 正文
+            Text(this.newsItem.content || '')
+              .fontSize(this.getContentFontSize())
+              .fontColor('#333333')
+              .lineHeight(this.getContentFontSize() * 1.6)
+              .width('100%')
+
           }
           .width('100%')
           .padding(16)
@@ -228,25 +272,8 @@ struct NewsDetail {
         .layoutWeight(1)
         .margin({ left: 8, right: 8 })
 
-      // 模式切换
-      Row() {
-        Text(this.currentMode === 'local' ? '本地' : 'AI')
-          .fontSize(14)
-          .fontColor('#333333')
-          .margin({ right: 8 })
-
-        Toggle({ type: ToggleType.Switch, isOn: this.currentMode === 'api' })
-          .selectedColor('#52C41A')
-          .width(52)
-          .height(28)
-          .onChange((isOn: boolean) => {
-            this.currentMode = isOn ? 'api' : 'local';
-            // 切换模式后清空已生成摘要，鼓励用新模式重新生成
-            this.summaryResult = null;
-            this.isRatingSubmitted = false;
-            this.ratingResult = null;
-          })
-      }
+      // 右侧占位，保持标题居中
+      Blank().width(48)
     }
     .width('100%')
     .height(56)
@@ -259,6 +286,36 @@ struct NewsDetail {
   @Builder
   SummarySection() {
     Column() {
+      // 模式切换行
+      Row() {
+        Text('摘要模式')
+          .fontSize(16)
+          .fontColor('#333333')
+
+        Blank().layoutWeight(1)
+
+        Row() {
+          Text(this.currentMode === 'local' ? '本地' : 'AI')
+            .fontSize(14)
+            .fontColor('#333333')
+            .margin({ right: 8 })
+
+          Toggle({ type: ToggleType.Switch, isOn: this.currentMode === 'api' })
+            .selectedColor('#52C41A')
+            .width(52)
+            .height(28)
+            .onChange((isOn: boolean) => {
+              this.currentMode = isOn ? 'api' : 'local';
+              this.summaryResult = null;
+              this.isRatingSubmitted = false;
+              this.ratingResult = null;
+            })
+        }
+      }
+      .width('100%')
+      .height(48)
+      .margin({ bottom: 8 })
+
       // 生成摘要按钮
       Button('生成摘要', { type: ButtonType.Normal })
         .width('100%')
@@ -334,10 +391,10 @@ struct NewsDetail {
         .margin({ bottom: 16 })
 
       // 完整性评分
-      this.StarRatingRow('完整性', this.completenessScore, 'completeness')
+      StarRating({ label: '完整性', score: $completenessScore })
 
       // 简洁性评分
-      this.StarRatingRow('简洁性', this.concisenessScore, 'conciseness')
+      StarRating({ label: '简洁性', score: $concisenessScore })
 
       // 提交评分按钮 或 感谢提示
       if (!this.isRatingSubmitted) {
@@ -375,36 +432,5 @@ struct NewsDetail {
     .borderRadius(12)
     .margin({ top: 8, bottom: 24 })
     .alignItems(HorizontalAlign.Start)
-  }
-
-  // 星星评分行 Builder
-  @Builder
-  StarRatingRow(label: string, score: number, scoreType: 'completeness' | 'conciseness') {
-    Row() {
-      Text(label)
-        .fontSize(16)
-        .fontColor('#333333')
-        .width(60)
-
-      Row() {
-        ForEach([1, 2, 3, 4, 5], (star: number) => {
-          Text(star <= score ? '★' : '☆')
-            .fontSize(28)
-            .fontColor('#FAAD14')
-            .margin({ right: 8 })
-            .onClick(() => {
-              if (scoreType === 'completeness') {
-                this.completenessScore = star;
-              } else {
-                this.concisenessScore = star;
-              }
-            })
-        }, (star: number) => star.toString())
-      }
-      .layoutWeight(1)
-    }
-    .width('100%')
-    .height(48)
-    .margin({ bottom: 8 })
   }
 }
