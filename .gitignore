@@ -15,3 +15,6 @@ backend/venv/
 
 # 本地开发配置（IP地址等，不同环境不同）
 frontend/entry/src/main/ets/service/AppConfig.ets
+
+# 后端环境变量（API Key 等敏感信息）
+.env

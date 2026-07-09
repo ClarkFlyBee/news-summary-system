@@ -29,6 +29,36 @@ from typing import Literal
 
 # 导入 Path，用于构建评分数据文件的跨平台路径
 from pathlib import Path
+# 导入日志、异步超时等工具
+import logging
+import asyncio
+from typing import Optional
+# 导入 OpenAI SDK（DeepSeek 兼容 OpenAI 接口）
+from openai import AsyncOpenAI, APIError
+# 导入 dotenv，用于从 .env 文件加载环境变量
+from dotenv import load_dotenv
+
+# 加载 .env 环境变量（必须在读取 os.getenv 之前）
+load_dotenv()
+
+# 配置日志
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+logger = logging.getLogger(__name__)
+
+# ------------------------------
+# 大模型客户端初始化
+# ------------------------------
+
+LLM_API_KEY = os.getenv("LLM_API_KEY")
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.deepseek.com")
+LLM_MODEL = os.getenv("LLM_MODEL", "deepseek-chat")
+
+# 初始化异步 OpenAI 客户端
+llm_client: Optional[AsyncOpenAI] = None
+if LLM_API_KEY:
+    llm_client = AsyncOpenAI(api_key=LLM_API_KEY, base_url=LLM_BASE_URL)
+else:
+    logger.warning("未配置 LLM_API_KEY，AI 摘要模式将始终降级为原文节选")
 
 # ------------------------------
 # Pydantic 数据模型
@@ -318,21 +348,77 @@ def textrank_summary(text: str, num_sentences: int = 3) -> str:
 
 
 # ------------------------------
-# AI 摘要保底函数
+# AI 摘要函数（DeepSeek / 兼容 OpenAI SDK）
 # ------------------------------
 
-def llm_summary(text: str) -> str:
+async def llm_summary(text: str) -> str:
     """
-    AI 摘要函数（当前为占位实现）。
-    由于尚未接入 DeepSeek 等国产大模型 API，先返回原文前 80 字 + 提示文本。
+    调用国产大模型 API 生成摘要。
+    使用 DeepSeek（兼容 OpenAI SDK），超时 15 秒。
+    异常或超时时降级返回原文前 80 字 + 提示文本。
+
     参数：
         text: 待摘要原始文本
     返回：
-        占位摘要文本
+        摘要字符串（约 100-200 字）；失败时返回降级文本
     """
-    # TODO：后续接入 DeepSeek / 文心一言 / 通义千问等国产大模型 API，
-    #       将 text 作为 prompt 请求模型生成摘要，替换下方占位逻辑。
-    return text[:80] + "...（AI摘要模式待接入国产大模型）"
+    start_time = time.time()
+    input_len = len(text)
+    fallback = text[:80] + "...（AI摘要服务暂不可用，已降级为原文节选）"
+    log_prefix = f"[llm_summary] input_len={input_len}"
+
+    # 未配置客户端或 API Key，直接降级
+    if not llm_client or not LLM_API_KEY:
+        logger.warning(f"{log_prefix} reason=LLM未配置，降级")
+        return fallback
+
+    system_prompt = "你是一位资深新闻编辑。请对用户提供的新闻正文生成一段简洁准确的中文摘要。"
+    user_prompt = f"""请对以下新闻正文生成一段简洁准确的中文摘要。
+要求：
+1. 摘要长度 100-150 字；
+2. 保留关键人物、事件、数据；
+3. 不添加原文没有的观点或评论；
+4. 仅输出摘要文本，不要有任何前缀或解释。
+
+新闻正文：
+{text}
+"""
+
+    try:
+        response = await asyncio.wait_for(
+            llm_client.chat.completions.create(
+                model=LLM_MODEL,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.5,
+                max_tokens=300,
+            ),
+            timeout=15.0,
+        )
+
+        summary = response.choices[0].message.content.strip()
+        elapsed_ms = int((time.time() - start_time) * 1000)
+        logger.info(
+            f"{log_prefix} elapsed_ms={elapsed_ms} output_len={len(summary)} fallback=false"
+        )
+        return summary
+
+    except asyncio.TimeoutError:
+        elapsed_ms = int((time.time() - start_time) * 1000)
+        logger.warning(f"{log_prefix} elapsed_ms={elapsed_ms} reason=超时15s，降级")
+        return fallback
+    except APIError as e:
+        elapsed_ms = int((time.time() - start_time) * 1000)
+        logger.warning(f"{log_prefix} elapsed_ms={elapsed_ms} reason=APIError: {e}，降级")
+        return fallback
+    except Exception as e:
+        elapsed_ms = int((time.time() - start_time) * 1000)
+        logger.warning(
+            f"{log_prefix} elapsed_ms={elapsed_ms} reason={type(e).__name__}: {e}，降级"
+        )
+        return fallback
 
 # ------------------------------
 # FastAPI 应用实例
@@ -381,11 +467,11 @@ def read_root():
 
 # POST /api/summary：根据模式生成文本摘要
 @app.post("/api/summary", response_model=SummaryResponse)
-def generate_summary(request: SummaryRequest):
+async def generate_summary(request: SummaryRequest):
     """
     接收前端传来的文本和摘要模式，返回生成的摘要。
     - mode="local"：使用本地 TextRank 算法
-    - mode="api"：使用 AI 摘要（当前为占位实现）
+    - mode="api"：使用 AI 摘要（DeepSeek / 兼容 OpenAI SDK）
     """
     # 记录开始时间
     start_time = time.time()
@@ -394,7 +480,7 @@ def generate_summary(request: SummaryRequest):
     if request.mode == "local":
         summary_text = textrank_summary(request.text, num_sentences=3)
     else:
-        summary_text = llm_summary(request.text)
+        summary_text = await llm_summary(request.text)
 
     # 计算耗时并转换为毫秒
     elapsed_ms = int((time.time() - start_time) * 1000)

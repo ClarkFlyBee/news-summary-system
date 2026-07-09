@@ -3,3 +3,5 @@ uvicorn[standard]
 jieba
 requests
 python-multipart
+openai>=1.0.0
+python-dotenv>=1.0.0
