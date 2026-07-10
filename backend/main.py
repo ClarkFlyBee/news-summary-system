@@ -88,6 +88,7 @@ class NewsListResponse(BaseModel):
 class SummaryRequest(BaseModel):
     text: str                      # 待摘要的原始文本
     mode: Literal["local", "api"]  # 摘要模式：local 本地 TextRank，api 云端 AI
+    length: Literal["short", "medium", "long"] = "medium"  # 摘要长度：short 50字内 / medium 100-150字 / long 200-300字
 
 # 摘要响应模型：返回生成的摘要、实际使用模式和耗时
 class SummaryResponse(BaseModel):
@@ -351,7 +352,14 @@ def textrank_summary(text: str, num_sentences: int = 3) -> str:
 # AI 摘要函数（DeepSeek / 兼容 OpenAI SDK）
 # ------------------------------
 
-async def llm_summary(text: str) -> str:
+# 摘要长度对应的 Prompt 字数要求
+LENGTH_REQUIREMENTS = {
+    "short": "50字以内",
+    "medium": "100-150字",
+    "long": "200-300字",
+}
+
+async def llm_summary(text: str, length: str = "medium") -> str:
     """
     调用国产大模型 API 生成摘要。
     使用 DeepSeek（兼容 OpenAI SDK），超时 15 秒。
@@ -359,23 +367,26 @@ async def llm_summary(text: str) -> str:
 
     参数：
         text: 待摘要原始文本
+        length: 摘要长度要求，short/medium/long
     返回：
-        摘要字符串（约 100-200 字）；失败时返回降级文本
+        摘要字符串；失败时返回降级文本
     """
     start_time = time.time()
     input_len = len(text)
     fallback = text[:80] + "...（AI摘要服务暂不可用，已降级为原文节选）"
-    log_prefix = f"[llm_summary] input_len={input_len}"
+    log_prefix = f"[llm_summary] input_len={input_len} length={length}"
 
     # 未配置客户端或 API Key，直接降级
     if not llm_client or not LLM_API_KEY:
         logger.warning(f"{log_prefix} reason=LLM未配置，降级")
         return fallback
 
+    length_desc = LENGTH_REQUIREMENTS.get(length, "100-150字")
+
     system_prompt = "你是一位资深新闻编辑。请对用户提供的新闻正文生成一段简洁准确的中文摘要。"
     user_prompt = f"""请对以下新闻正文生成一段简洁准确的中文摘要。
 要求：
-1. 摘要长度 100-150 字；
+1. 摘要长度 {length_desc}；
 2. 保留关键人物、事件、数据；
 3. 不添加原文没有的观点或评论；
 4. 仅输出摘要文本，不要有任何前缀或解释。
@@ -393,7 +404,7 @@ async def llm_summary(text: str) -> str:
                     {"role": "user", "content": user_prompt},
                 ],
                 temperature=0.5,
-                max_tokens=300,
+                max_tokens=500,
             ),
             timeout=15.0,
         )
@@ -419,7 +430,6 @@ async def llm_summary(text: str) -> str:
             f"{log_prefix} elapsed_ms={elapsed_ms} reason={type(e).__name__}: {e}，降级"
         )
         return fallback
-
 # ------------------------------
 # FastAPI 应用实例
 # ------------------------------
@@ -469,18 +479,23 @@ def read_root():
 @app.post("/api/summary", response_model=SummaryResponse)
 async def generate_summary(request: SummaryRequest):
     """
-    接收前端传来的文本和摘要模式，返回生成的摘要。
+    接收前端传来的文本、摘要模式和摘要长度，返回生成的摘要。
     - mode="local"：使用本地 TextRank 算法
     - mode="api"：使用 AI 摘要（DeepSeek / 兼容 OpenAI SDK）
+    - length="short/medium/long"：控制摘要长度
     """
     # 记录开始时间
     start_time = time.time()
 
+    # 本地摘要长度映射：short=1句 / medium=3句 / long=5句
+    num_sentences_map = {"short": 1, "medium": 3, "long": 5}
+
     # 根据模式调用不同摘要函数
     if request.mode == "local":
-        summary_text = textrank_summary(request.text, num_sentences=3)
+        num_sentences = num_sentences_map.get(request.length, 3)
+        summary_text = textrank_summary(request.text, num_sentences=num_sentences)
     else:
-        summary_text = await llm_summary(request.text)
+        summary_text = await llm_summary(request.text, request.length)
 
     # 计算耗时并转换为毫秒
     elapsed_ms = int((time.time() - start_time) * 1000)

@@ -102,9 +102,13 @@ export async function getCategories(): Promise<string[]> {
 }
 
 // 生成摘要
-export async function generateSummary(text: string, mode: 'local' | 'api'): Promise<SummaryResponse> {
+export async function generateSummary(
+  text: string,
+  mode: 'local' | 'api',
+  length: 'short' | 'medium' | 'long' = 'medium'
+): Promise<SummaryResponse> {
   const url = `${BASE_URL}/api/summary`;
-  const request: SummaryRequest = {text, mode};
+  const request: SummaryRequest = {text, mode, length};
   return await httpPost<SummaryResponse>(url, request);
 }
 

@@ -12,6 +12,7 @@ export interface NewsItem {
 export interface SummaryRequest {
   text: string;
   mode: 'local' | 'api';
+  length?: 'short' | 'medium' | 'long'; // 摘要长度：short 简短 / medium 标准 / long 详细
 }
 
 // 摘要生成响应

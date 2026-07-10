@@ -56,6 +56,7 @@ struct NewsDetail {
   @State newsItem: NewsItem | null = null;
   @State isLoading: boolean = false;
   @State currentMode: 'local' | 'api' = 'local';
+  @State summaryLength: 'short' | 'medium' | 'long' = 'medium'; // 新增：摘要长度
   @State summaryResult: SummaryResponse | null = null;
   @State isGenerating: boolean = false;
   @State completenessScore: number = 0;
@@ -103,7 +104,7 @@ struct NewsDetail {
     }
     this.isGenerating = true;
     try {
-      const result = await generateSummary(this.newsItem.content, this.currentMode);
+      const result = await generateSummary(this.newsItem.content, this.currentMode, this.summaryLength);
       this.summaryResult = result;
 
       // 重置评分状态
@@ -313,6 +314,25 @@ struct NewsDetail {
       .height(48)
       .margin({ bottom: 8 })
 
+      // 新增：摘要长度选择器
+      Row() {
+        Text('摘要长度')
+          .fontSize(16)
+          .fontColor('#333333')
+          .width(70)
+
+        Blank().layoutWeight(1)
+
+        Row() {
+          this.LengthButton('short', '简短')
+          this.LengthButton('medium', '标准')
+          this.LengthButton('long', '详细')
+        }
+      }
+      .width('100%')
+      .height(48)
+      .margin({ bottom: 16 })
+
       // 生成摘要按钮
       Button('生成摘要', { type: ButtonType.Normal })
         .width('100%')
@@ -374,6 +394,22 @@ struct NewsDetail {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
+  }
+
+  // 摘要长度选择按钮 Builder
+  @Builder
+  LengthButton(value: 'short' | 'medium' | 'long', label: string) {
+    Text(label)
+      .fontSize(14)
+      .fontColor(this.summaryLength === value ? '#FFFFFF' : '#1890FF')
+      .backgroundColor(this.summaryLength === value ? '#1890FF' : '#E6F7FF')
+      .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+      .borderRadius(8)
+      .margin({ right: 8 })
+      .onClick(() => {
+        this.summaryLength = value;
+        this.summaryResult = null; // 切换长度后重置摘要结果
+      })
   }
 
   // 评分区域 Builder
