@@ -12,6 +12,7 @@ export interface NewsItem {
 export interface SummaryRequest {
   text: string;
   mode: 'local' | 'api';
+  length?: 'short' | 'medium' | 'long'; // 摘要长度：short 简短 / medium 标准 / long 详细
 }
 
 // 摘要生成响应
@@ -19,6 +20,14 @@ export interface SummaryResponse {
   summary: string;
   mode: 'local' | 'api';
   time_ms: number;
+}
+
+// 双引擎摘要对比响应（新增）
+export interface CompareSummaryResponse {
+  local: string;
+  api: string;
+  local_time_ms: number;
+  api_time_ms: number;
 }
 
 // 评分提交请求
