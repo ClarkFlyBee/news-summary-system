@@ -22,6 +22,14 @@ export interface SummaryResponse {
   time_ms: number;
 }
 
+// 双引擎摘要对比响应（新增）
+export interface CompareSummaryResponse {
+  local: string;
+  api: string;
+  local_time_ms: number;
+  api_time_ms: number;
+}
+
 // 评分提交请求
 export interface RatingRequest {
   news_id: string;

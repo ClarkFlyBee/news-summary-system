@@ -96,6 +96,13 @@ class SummaryResponse(BaseModel):
     mode: str      # 实际使用的摘要模式
     time_ms: int   # 摘要生成耗时，单位毫秒
 
+# 双引擎摘要对比响应模型
+class CompareSummaryResponse(BaseModel):
+    local: str          # 本地 TextRank 摘要
+    api: str            # AI 摘要
+    local_time_ms: int  # 本地摘要耗时
+    api_time_ms: int    # AI 摘要耗时
+
 # 评分请求模型：用户为某条新闻的摘要效果打分
 class RatingRequest(BaseModel):
     news_id: str                  # 被评分的新闻 ID
@@ -505,6 +512,38 @@ async def generate_summary(request: SummaryRequest):
         summary=summary_text,
         mode=request.mode,
         time_ms=elapsed_ms
+    )
+
+# ------------------------------
+# 双引擎摘要对比接口
+# ------------------------------
+
+# POST /api/summary/compare：同时生成本地和 AI 摘要，返回对比结果
+@app.post("/api/summary/compare", response_model=CompareSummaryResponse)
+async def compare_summary(request: SummaryRequest):
+    """
+    同时调用本地 TextRank 和 DeepSeek AI 生成摘要，用于对比展示。
+    使用 request.length 控制 AI 摘要长度，本地摘要按 length 映射句子数。
+    """
+    # 本地摘要长度映射
+    num_sentences_map = {"short": 1, "medium": 3, "long": 5}
+    num_sentences = num_sentences_map.get(request.length, 3)
+
+    # 并行生成本地摘要
+    start_local = time.time()
+    local_summary = textrank_summary(request.text, num_sentences=num_sentences)
+    local_time_ms = int((time.time() - start_local) * 1000)
+
+    # 并行生成 AI 摘要
+    start_api = time.time()
+    api_summary = await llm_summary(request.text, request.length)
+    api_time_ms = int((time.time() - start_api) * 1000)
+
+    return CompareSummaryResponse(
+        local=local_summary,
+        api=api_summary,
+        local_time_ms=local_time_ms,
+        api_time_ms=api_time_ms,
     )
 
 # ------------------------------

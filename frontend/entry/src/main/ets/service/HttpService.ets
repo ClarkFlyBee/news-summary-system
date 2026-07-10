@@ -5,6 +5,7 @@ import {
   NewsItem,
   NewsListResponse,
   SummaryResponse,
+  CompareSummaryResponse,
   RatingRequest,
   RatingResponse,
   StatsData,
@@ -112,6 +113,16 @@ export async function generateSummary(
   return await httpPost<SummaryResponse>(url, request);
 }
 
+// 双引擎摘要对比
+export async function compareSummary(
+  text: string,
+  length: 'short' | 'medium' | 'long' = 'medium'
+): Promise<CompareSummaryResponse> {
+  const url = `${BASE_URL}/api/summary/compare`;
+  // mode 字段后端在 compare 接口中忽略，这里只是为了复用 SummaryRequest 类型
+  const request: SummaryRequest = { text, mode: 'local', length };
+  return await httpPost<CompareSummaryResponse>(url, request);
+}
 // 提交评分
 export async function submitRating(req: RatingRequest): Promise<RatingResponse> {
   const url = `${BASE_URL}/api/rating`;
