@@ -8,11 +8,14 @@
 
 - 新闻列表展示与类别筛选
 - 新闻详情阅读
-- 本地 / AI 双模式摘要生成与对比
+- 本地 / AI 双模式摘要生成
+- 简短 / 标准 / 详细 三级摘要长度选择
+- 双引擎摘要对比视图（TextRank vs DeepSeek）
 - 完整性、简洁性双维度五星评分
 - 评分统计可视化（柱状图）
 - 大字体无障碍模式
 - 下拉刷新统计页
+- 首页分类 emoji、卡片阴影与主题色标签
 
 ## 技术栈
 
@@ -177,7 +180,8 @@ export const BASE_URL: string = 'http://192.168.1.100:8000';
 | 首页（新闻列表） | `pages/Index` | `GET /api/news` | 展示新闻列表，支持类别筛选 |
 | 类别筛选 | `pages/Index` | `GET /api/categories` | 获取所有新闻类别 |
 | 新闻详情 | `pages/NewsDetail` | `GET /api/news/{news_id}` | 查看正文、生成摘要、提交评分 |
-| 摘要生成 | `pages/NewsDetail` | `POST /api/summary` | 本地 TextRank 或 DeepSeek AI 摘要 |
+| 摘要生成 | `pages/NewsDetail` | `POST /api/summary` | 本地 TextRank 或 DeepSeek AI 摘要，支持三级长度 |
+| 双引擎对比 | `pages/NewsDetail` | `POST /api/summary/compare` | 同时返回 TextRank 与 DeepSeek 摘要及耗时 |
 | 评分提交 | `pages/NewsDetail` | `POST /api/rating` | 提交完整性与简洁性评分 |
 | 统计页 | `pages/Stats` | `GET /api/stats` | 展示各类别本地 / AI 平均分柱状图 |
 | 设置页 | `pages/Settings` | 无 | 设置默认摘要模式与大字体模式 |
