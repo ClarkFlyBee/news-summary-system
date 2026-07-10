@@ -6,6 +6,12 @@ import { NewsItem } from '../model/NewsModel';
 import { Settings } from './Settings';
 import { Stats } from "./Stats";
 
+// 分类标签样式
+interface CategoryTagStyle {
+  text: string;
+  bg: string;
+}
+
 @Entry
 @Component
 struct Index {
@@ -27,6 +33,74 @@ struct Index {
 
   getSmallFontSize(): number {
     return this.largeFont ? 18 : 14;
+  }
+
+  // 根据 Tab 标题返回 emoji 图标
+  getTabIcon(title: string): string {
+    const iconMap = new Map<string, string>([
+      ['首页', '🏠'],
+      ['统计', '📊'],
+      ['设置', '⚙️']
+    ]);
+    const icon = iconMap.get(title);
+    return icon !== undefined ? icon : '📰';
+  }
+
+  // 根据分类返回 emoji 图标
+  getCategoryEmoji(category: string): string {
+    const emojiMap = new Map<string, string>([
+      ['全部', '🔥'],
+      ['科技', '🔬'],
+      ['财经', '💰'],
+      ['时政', '🏛️'],
+      ['教育', '📚'],
+      ['社会', '🌆'],
+      ['体育', '⚽'],
+      ['娱乐', '🎬'],
+      ['健康', '💊'],
+      ['国际', '🌍']
+    ]);
+    const emoji = emojiMap.get(category);
+    return emoji !== undefined ? emoji : '📰';
+  }
+
+  // 根据分类返回主题色
+  getCategoryColor(category: string): string {
+    const colorMap = new Map<string, string>([
+      ['全部', '#1890FF'],
+      ['科技', '#1890FF'],
+      ['财经', '#FA8C16'],
+      ['时政', '#F5222D'],
+      ['教育', '#722ED1'],
+      ['社会', '#8C8C8C'],
+      ['体育', '#52C41A'],
+      ['娱乐', '#EB2F96'],
+      ['健康', '#13C2C2'],
+      ['国际', '#2F54EB']
+    ]);
+    const color = colorMap.get(category);
+    return color !== undefined ? color : '#1890FF';
+  }
+
+  // 根据分类返回标签的文字色和背景色（搭配更和谐）
+  getCategoryTagStyle(category: string): CategoryTagStyle {
+    const styleMap = new Map<string, CategoryTagStyle>([
+      ['全部', { text: '#1890FF', bg: '#E6F7FF' }],
+      ['科技', { text: '#1890FF', bg: '#E6F7FF' }],
+      ['财经', { text: '#FA8C16', bg: '#FFF7E6' }],
+      ['时政', { text: '#F5222D', bg: '#FFF1F0' }],
+      ['教育', { text: '#722ED1', bg: '#F9F0FF' }],
+      ['社会', { text: '#595959', bg: '#F5F5F5' }],
+      ['体育', { text: '#52C41A', bg: '#F6FFED' }],
+      ['娱乐', { text: '#EB2F96', bg: '#FFF0F6' }],
+      ['健康', { text: '#13C2C2', bg: '#E6FFFB' }],
+      ['国际', { text: '#2F54EB', bg: '#F0F5FF' }]
+    ]);
+    const style = styleMap.get(category);
+    if (style !== undefined) {
+      return style;
+    }
+    return { text: '#1890FF', bg: '#E6F7FF' };
   }
 
   // 在 Index 中监听 Tab 切换，通过一个触发器让 Stats 重新加载
@@ -89,20 +163,21 @@ struct Index {
       TabContent() {
         this.HomeTab()
       }
-      .tabBar(this.TabBuilder('首页'))
+      .tabBar(this.TabBuilder('首页', 0))
 
       TabContent() {
         Stats({refreshTrigger: this.stateRefreshTrigger})
       }
-      .tabBar(this.TabBuilder('统计'))
+      .tabBar(this.TabBuilder('统计', 1))
 
       TabContent() {
         Settings()
       }
-      .tabBar(this.TabBuilder('设置'))
+      .tabBar(this.TabBuilder('设置', 2))
     }
     .vertical(false)
     .barMode(BarMode.Fixed)
+    .scrollable(false)
     .backgroundColor('#F5F5F5')
     .onChange((index: number) => {
       this.currentTabIndex = index;
@@ -114,13 +189,19 @@ struct Index {
     })
   }
 
-  // Tab 栏 Builder
+  // Tab 栏 Builder（带 emoji 图标和选中高亮）
   @Builder
-  TabBuilder(title: string) {
+  TabBuilder(title: string, index: number) {
     Column() {
+      Text(this.getTabIcon(title))
+        .fontSize(22)
+        .fontColor(this.currentTabIndex === index ? '#1890FF' : '#999999')
+        .margin({ bottom: 2 })
+
       Text(title)
         .fontSize(this.getSmallFontSize())
-        .fontColor('#666666')
+        .fontColor(this.currentTabIndex === index ? '#1890FF' : '#999999')
+        .fontWeight(this.currentTabIndex === index ? FontWeight.Medium : FontWeight.Normal)
     }
     .width('100%')
     .height(56)
@@ -132,22 +213,39 @@ struct Index {
   HomeTab() {
     Column() {
       // 顶部标题栏
-      Text('新闻摘要助手')
-        .fontSize(this.getTitleFontSize())
-        .fontWeight(FontWeight.Bold)
-        .fontColor('#333333')
-        .height(56)
-        .width('100%')
-        .textAlign(TextAlign.Center)
+      Row() {
+        Text('新闻摘要助手')
+          .fontSize(this.getTitleFontSize())
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#333333')
+          .layoutWeight(1)
+
+        Text('⟳')
+          .fontSize(22)
+          .fontColor('#1890FF')
+          .width(40)
+          .height(40)
+          .textAlign(TextAlign.Center)
+          .backgroundColor('#E6F7FF')
+          .borderRadius(20)
+          .onClick(() => {
+            this.loadNews();
+          })
+      }
+      .width('100%')
+      .height(56)
+      .padding({ left: 16, right: 16 })
+      .backgroundColor('#FFFFFF')
+      .border({ width: { bottom: 1 }, color: '#EEEEEE' })
 
       // 分类横向滚动栏
       Scroll() {
         Row() {
           ForEach(this.categoryList, (category: string) => {
-            Text(category)
+            Text(`${this.getCategoryEmoji(category)} ${category}`)
               .fontSize(this.getBodyFontSize())
-              .fontColor(this.selectedCategory === category ? '#FFFFFF' : '#1890FF')
-              .backgroundColor(this.selectedCategory === category ? '#1890FF' : '#E6F7FF')
+              .fontColor(this.selectedCategory === category ? '#FFFFFF' : '#333333')
+              .backgroundColor(this.selectedCategory === category ? '#1890FF' : '#FFFFFF')
               .padding({ left: 12, right: 12, top: 6, bottom: 6 })
               .borderRadius(16)
               .margin({ right: 8 })
@@ -178,7 +276,7 @@ struct Index {
           .width('100%')
           .textAlign(TextAlign.Center)
       } else {
-        List() {
+        List({ space: 12 }) {
           ForEach(this.newsList, (item: NewsItem) => {
             ListItem() {
               Column() {
@@ -188,20 +286,23 @@ struct Index {
                   .maxLines(2)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .width('100%')
+                  .lineHeight(this.getTitleFontSize() * 1.3)
 
-                Text(item.category)
+                Text(`${this.getCategoryEmoji(item.category)} ${item.category}`)
                   .fontSize(this.getSmallFontSize())
-                  .fontColor('#FFFFFF')
-                  .backgroundColor('#1890FF')
+                  .fontColor(this.getCategoryTagStyle(item.category).text)
+                  .backgroundColor(this.getCategoryTagStyle(item.category).bg)
                   .padding({ left: 8, right: 8, top: 4, bottom: 4 })
                   .borderRadius(8)
-                  .margin({ top: 8 })
+                  .margin({ top: 10 })
               }
               .alignItems(HorizontalAlign.Start)
               .width('100%')
               .padding(16)
               .backgroundColor('#FFFFFF')
               .borderRadius(12)
+              .border({ width: { left: 4 }, color: { left: this.getCategoryColor(item.category) } })
+              .shadow({ radius: 4, color: '#1A000000', offsetX: 0, offsetY: 2 })
             }
             .onClick(() => {
               // 点击新闻项跳转到详情页，携带 newsId 参数
